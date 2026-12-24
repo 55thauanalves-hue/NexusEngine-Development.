@@ -1,0 +1,91 @@
+name: Nexus Engine CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  desktop-and-vulkan:
+    name: Desktop C++17 + Vulkan + Desktop GUI (SDL2 + ImGui)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build tools, SDL2, and Vulkan SDK packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build g++ git curl \
+            libsdl2-dev libvulkan-dev vulkan-tools glslang-tools mesa-vulkan-drivers
+
+      - name: Fetch free header-only deps (Dear ImGui, tinygltf, stb_image)
+        run: |
+          mkdir -p third_party
+          git clone --depth 1 https://github.com/ocornut/imgui.git third_party/imgui
+          git clone --depth 1 https://github.com/syoyo/tinygltf.git third_party/tinygltf
+          curl -fsSL https://raw.githubusercontent.com/nothings/stb/master/stb_image.h -o third_party/stb_image.h
+          curl -fsSL https://raw.githubusercontent.com/mackron/miniaudio/master/miniaudio.h -o third_party/miniaudio.h
+
+      - name: Validate GLSL shaders -> SPIR-V
+        run: |
+          mkdir -p build/shaders
+          glslangValidator -V shaders/pbr_basic.vert -o build/shaders/pbr_basic.vert.spv
+          glslangValidator -V shaders/pbr_basic.frag -o build/shaders/pbr_basic.frag.spv
+          ls -lh build/shaders/
+
+      - name: Configure and build (Headless + Tests)
+        run: |
+          cmake -S . -B build-headless -G Ninja -DNEXUS_ENABLE_VULKAN=OFF -DNEXUS_ENABLE_DESKTOP_GUI=OFF
+          cmake --build build-headless
+          ctest --test-dir build-headless --output-on-failure
+
+      - name: Configure and build (Vulkan + Desktop GUI enabled)
+        run: |
+          cmake -S . -B build-vulkan -G Ninja -DNEXUS_ENABLE_VULKAN=ON -DNEXUS_ENABLE_DESKTOP_GUI=ON
+          cmake --build build-vulkan
+          ctest --test-dir build-vulkan --output-on-failure
+
+      - name: Run demo with Lavapipe software Vulkan ICD
+        env:
+          VK_ICD_FILENAMES: /usr/share/vulkan/icd.d/lvp_icd.x86_64.json
+        run: |
+          ./build-vulkan/nexus_demo
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexus-engine-linux-vulkan-gui
+          path: |
+            build-vulkan/nexus_editor_app
+            build-vulkan/nexus_demo
+            build-vulkan/nexus_tests
+            build/shaders/*.spv
+
+  android-arm64:
+    name: Android NDK ARM64 Build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Android SDK & NDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install NDK r26
+        run: sdkmanager "ndk;26.3.11579264"
+
+      - name: Build libnexus_android.so (arm64-v8a)
+        run: |
+          export ANDROID_NDK="$ANDROID_SDK_ROOT/ndk/26.3.11579264"
+          cmake -S android -B build-android -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-24
+          cmake --build build-android
+
+      - name: Upload Android ARM64 library
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexus-engine-android-arm64
+          path: build-android/libnexus_android.so

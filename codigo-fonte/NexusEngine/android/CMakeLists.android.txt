@@ -1,0 +1,40 @@
+# Android NDK build configuration for NEXUS ENGINE 1.4 (C++ NativeActivity, no Java core)
+cmake_minimum_required(VERSION 3.22)
+project(NexusEngineAndroid VERSION 1.9.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+add_library(nexus_android SHARED
+    ../engine/src/logger.cpp
+    ../engine/src/resource_manager.cpp
+    ../engine/src/scene.cpp
+    ../engine/src/character.cpp
+    ../engine/src/physics.cpp
+    ../engine/src/mesh.cpp
+    ../engine/src/gltf_loader.cpp
+    ../engine/src/image_loader.cpp
+    ../engine/src/skeleton_animator.cpp
+    ../engine/src/terrain.cpp
+    ../engine/src/world_builder.cpp
+    ../engine/src/camera.cpp
+    ../engine/src/software_preview.cpp
+    ../engine/src/vulkan_renderer.cpp
+    ../engine/src/local_http.cpp
+    ../engine/src/nexus_ai.cpp
+    ../engine/src/editor_cli.cpp
+    ../engine/src/editor_state.cpp
+    ../engine/src/editor_shell.cpp
+    ../engine/src/viewport_picker.cpp
+    ../engine/src/ai_editor_bridge.cpp
+    ../engine/src/touch_controls.cpp
+    src/android_main.cpp
+)
+
+target_include_directories(nexus_android PUBLIC ../engine/include)
+target_compile_definitions(nexus_android PUBLIC NEXUS_ENABLE_VULKAN=1)
+target_link_libraries(nexus_android
+    android
+    log
+    vulkan
+)
