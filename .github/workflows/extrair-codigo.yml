@@ -1,0 +1,56 @@
+name: Extrair codigo da NEXUS ENGINE
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  extrair:
+    if: "!contains(github.event.head_commit.message, '[skip ci]')"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar repositorio
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+
+      - name: Extrair ZIP com verificacao de seguranca
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import pathlib, zipfile
+          archive = pathlib.Path("NexusEngine-1.9.zip")
+          if not archive.is_file():
+              raise SystemExit("NexusEngine-1.9.zip nao encontrado na raiz.")
+          target = pathlib.Path("codigo-fonte")
+          target.mkdir(exist_ok=True)
+          total = 0
+          with zipfile.ZipFile(archive) as z:
+              entries = z.infolist()
+              if len(entries) > 10000:
+                  raise SystemExit("ZIP recusado: quantidade excessiva de arquivos.")
+              for item in entries:
+                  name = pathlib.PurePosixPath(item.filename)
+                  if name.is_absolute() or ".." in name.parts:
+                      raise SystemExit("ZIP recusado: caminho inseguro.")
+                  total += item.file_size
+                  if total > 500 * 1024 * 1024:
+                      raise SystemExit("ZIP recusado: tamanho descompactado acima de 500 MB.")
+              z.extractall(target)
+          print(f"Arquivos extraidos: {len(entries)}; bytes descompactados: {total}")
+          PY
+
+      - name: Publicar codigo-fonte no repositorio
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add codigo-fonte
+          if git diff --cached --quiet; then
+            echo "Nenhum arquivo novo para publicar."
+          else
+            git commit -m "Extrai codigo-fonte da NEXUS ENGINE [skip ci]"
+            git push
+          fi
